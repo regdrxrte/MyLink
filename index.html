@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Сокращатель ссылок + Аналитика</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; max-width: 800px; margin: 40px auto; padding: 0 20px; }
+        .box { background: #1e293b; padding: 24px; border-radius: 12px; margin-bottom: 24px; }
+        .form-group { display: flex; gap: 10px; }
+        input { flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; font-size: 16px; }
+        button { padding: 12px 24px; border-radius: 8px; border: none; background: #38bdf8; color: #0f172a; font-weight: bold; cursor: pointer; }
+        button:hover { opacity: 0.9; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #334155; }
+        a { color: #38bdf8; text-decoration: none; }
+        .badge { background: #22c55e; color: #0f172a; padding: 4px 8px; border-radius: 6px; font-weight: bold; font-size: 14px; }
+        .error { color: #f87171; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h2>🔗 Сократить ссылку</h2>
+    <div class="form-group">
+        <input type="url" id="urlInput" placeholder="Вставьте длинную ссылку (https://...)" required>
+        <button onclick="shortenUrl()">Сократить</button>
+    </div>
+    <p id="result" style="margin-top: 16px; font-weight: bold;"></p>
+</div>
+
+<div class="box">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h2>📊 Статистика переходов</h2>
+        <button onclick="loadStats()" style="padding: 8px 16px; font-size: 14px;">Обновить</button>
+    </div>
+    <table>
+        <thead>
+            <tr>
+                <th>Короткая ссылка</th>
+                <th>Оригинал</th>
+                <th>Клики</th>
+            </tr>
+        </thead>
+        <tbody id="statsTable"></tbody>
+    </table>
+</div>
+
+<script>
+    const BASE_URL = window.location.origin.startsWith('http') 
+        ? window.location.origin 
+        : 'http://127.0.0.1:8000';
+
+    async function shortenUrl() {
+        const input = document.getElementById('urlInput');
+        const resText = document.getElementById('result');
+        const urlValue = input.value.trim();
+
+        if (!urlValue) {
+            resText.innerHTML = '<span class="error">⚠️ Введите ссылку перед отправкой!</span>';
+            return;
+        }
+
+        resText.innerText = '⏳ Сокращаем...';
+
+        try {
+            const response = await fetch(`${BASE_URL}/api/shorten`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: urlValue })
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                const fullShortUrl = `${BASE_URL}/${data.short_code}`;
+                resText.innerHTML = `✅ Готово: <a href="${fullShortUrl}" target="_blank">${fullShortUrl}</a>`;
+                input.value = '';
+                loadStats();
+            } else {
+                resText.innerHTML = '<span class="error">❌ Ошибка: ссылка должна начинаться с http:// или https://</span>';
+            }
+        } catch (err) {
+            resText.innerHTML = '<span class="error">🔌 Не удалось связаться с сервером. Убедитесь, что запущен uvicorn!</span>';
+        }
+    }
+
+    async function loadStats() {
+        const tbody = document.getElementById('statsTable');
+        try {
+            const response = await fetch(`${BASE_URL}/api/stats`);
+            const stats = await response.json();
+            tbody.innerHTML = '';
+
+            stats.forEach(item => {
+                const shortLink = `${BASE_URL}/${item.short_code}`;
+                tbody.innerHTML += `
+                    <tr>
+                        <td><a href="${shortLink}" target="_blank">/${item.short_code}</a></td>
+                        <td style="max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${item.original_url}</td>
+                        <td><span class="badge">${item.clicks}</span></td>
+                    </tr>
+                `;
+            });
+        } catch (err) {
+            tbody.innerHTML = '<tr><td colspan="3" class="error">Сервер не запущен — статистика недоступна</td></tr>';
+        }
+    }
+
+    loadStats();
+</script>
+</body>
+</html>
